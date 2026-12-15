@@ -1,556 +1,62 @@
-
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Puzzle Wonderland｜拼圖遊戲</title>
-
-<style>
-:root {
-  --ink: #25304a;
-  --blue: #6c8cff;
-  --muted: #8991a8;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  padding: 22px;
-  font-family: system-ui, sans-serif;
-  color: var(--ink);
-  background: linear-gradient(145deg, #f0f7ff, #fff1f7);
-  min-height: 100vh;
-}
-
-main {
-  max-width: 760px;
-  margin: auto;
-}
-
-header {
-  text-align: center;
-  padding: 8px 0 18px;
-}
-
-header .emoji {
-  font-size: 40px;
-}
-
-h1 {
-  margin: 0;
-  color: #6279e9;
-  font-size: 30px;
-}
-
-header p {
-  color: var(--muted);
-}
-
-.panel {
-  background: white;
-  border-radius: 18px;
-  padding: 16px;
-  margin-bottom: 15px;
-  box-shadow: 0 4px 15px #8395b41a;
-}
-
-.controls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-label {
-  font-weight: 700;
-  font-size: 14px;
-}
-
-select, button {
-  border: 0;
-  border-radius: 11px;
-  padding: 10px 14px;
-  font: inherit;
-  cursor: pointer;
-}
-
-select {
-  background: #f0f2ff;
-  color: #5265bd;
-}
-
-button {
-  background: var(--blue);
-  color: white;
-  font-weight: 700;
-}
-
-button.secondary {
-  background: #eef1ff;
-  color: #5265bd;
-}
-
-.stats {
-  font-weight: 700;
-  color: #6576c5;
-}
-
-#board {
-  --n: 3;
-  display: grid;
-  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
-  gap: 3px;
-  width: 100%;
-  max-width: 520px;
-  aspect-ratio: 1;
-  margin: auto;
-  background: #dce3f6;
-  padding: 5px;
-  border-radius: 13px;
-  touch-action: manipulation;
-}
-
-.tile {
-  min-width: 0;
-  aspect-ratio: 1;
-  border-radius: 3px;
-  background-repeat: no-repeat;
-  cursor: grab;
-  border: 1px solid #ffffff60;
-  user-select: none;
-}
-
-.tile.selected {
-  outline: 4px solid #ffbc53;
-  outline-offset: -4px;
-  filter: brightness(1.12);
-}
-
-.tile.dragging {
-  opacity: 0.35;
-}
-
-#message {
-  text-align: center;
-  color: #21956c;
-  font-weight: 800;
-  padding: 12px;
-  min-height: 24px;
-}
-
-.hint {
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.bottom {
-  text-align: center;
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-#previewbox {
-  display: none;
-  text-align: center;
-  margin-top: 14px;
-}
-
-#previewimg {
-  width: 100%;
-  max-width: 350px;
-  border-radius: 14px;
-}
-
-@media(max-width:480px) {
-  body {
-    padding: 12px;
-  }
-
-  .panel {
-    padding: 12px;
-  }
-
-  #board {
-    gap: 2px;
-    padding: 3px;
-  }
-}
-</style>
-</head>
-
-<body>
-<main>
-
-<header>
-  <div class="emoji">🧩</div>
-  <h1>Puzzle Wonderland</h1>
-  <p>拼出你的奇妙世界 ✨</p>
-</header>
-
-<section class="panel controls">
-
-<label>
-拼圖難度
-<select id="difficulty">
-  <option value="3">簡單 3×3（9片）</option>
-  <option value="4">普通 4×4（16片）</option>
-  <option value="6">困難 6×6（36片）</option>
-  <option value="10">挑戰 10×10（100片）</option>
-</select>
-</label>
-
-<label>
-📷 上傳圖片
-<input id="upload" type="file" accept="image/*">
-</label>
-
-</section>
-
-<section class="panel">
-
-<div class="controls" style="margin-bottom:12px">
-  <span class="stats">
-    🎯 移動步數：<span id="moves">0</span>
-  </span>
-
-  <button id="shuffle">🔀 打亂拼圖</button>
-</div>
-
-<div id="board" aria-label="拼圖遊戲棋盤"></div>
-
-<div id="message" aria-live="polite"></div>
-
-<p class="hint">
-點選兩塊拼圖交換位置，或拖曳碎片交換。
-</p>
-
-</section>
-
-<div class="bottom">
-  <button id="reset" class="secondary">↻ 重新開始</button>
-  <button id="preview" class="secondary">👀 查看原圖</button>
-</div>
-
-<div id="previewbox">
-  <img id="previewimg" alt="拼圖原圖">
-</div>
-
-</main>
-
-<script>
-(() => {
-
-const board = document.querySelector('#board');
-const difficulty = document.querySelector('#difficulty');
-const moves = document.querySelector('#moves');
-const message = document.querySelector('#message');
-const upload = document.querySelector('#upload');
-const preview = document.querySelector('#preview');
-const previewbox = document.querySelector('#previewbox');
-const previewimg = document.querySelector('#previewimg');
-
-let n = 3;
-let order = [];
-let moveCount = 0;
-let selected = null;
-let imageUrl = '';
-
-const svg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
-<defs>
-<linearGradient id="sky" x2="0" y2="1">
-<stop stop-color="#a7d9ff"/>
-<stop offset="1" stop-color="#fff0d5"/>
-</linearGradient>
-</defs>
-
-<rect width="600" height="600" fill="url(#sky)"/>
-
-<circle cx="460" cy="125" r="65" fill="#ffe68c"/>
-
-<path d="M0 410 Q130 220 280 420 T600 330 V600 H0Z"
-fill="#9bd8b0"/>
-
-<path d="M0 490 Q180 330 360 500 T600 440 V600 H0Z"
-fill="#62b99a"/>
-
-<g fill="#fff">
-<circle cx="125" cy="125" r="40"/>
-<circle cx="170" cy="110" r="48"/>
-<circle cx="215" cy="130" r="35"/>
-<circle cx="100" cy="155" r="30"/>
-</g>
-
-<g transform="translate(210 280)">
-<path d="M0 90 L90 -70 L180 90Z" fill="#ffb6cc"/>
-<path d="M60 90 L150 -30 L250 90Z" fill="#ff8fb4"/>
-
-<rect x="70" y="80" width="110" height="180"
-rx="12" fill="#fff5e6"/>
-
-<rect x="90" y="115" width="30" height="45"
-rx="5" fill="#9bd9ff"/>
-
-<rect x="130" y="115" width="30" height="45"
-rx="5" fill="#9bd9ff"/>
-
-<rect x="110" y="195" width="35" height="65"
-rx="4" fill="#c89c7a"/>
-</g>
-
-<g fill="#fff" font-size="34">
-<text x="55" y="530">✦</text>
-<text x="480" y="390">✧</text>
-<text x="70" y="300">♡</text>
-</g>
-</svg>
-`;
-
-imageUrl = 'data:image/svg+xml;charset=utf-8,' +
-encodeURIComponent(svg);
-
-previewimg.src = imageUrl;
-
-// 判斷是否完成
-function solved() {
-  return order.every((v, i) => v === i);
-}
-
-// 打亂拼圖
-function shuffle() {
-
-  order = Array.from(
-    { length: n * n },
-    (_, i) => i
-  );
-
-  for (let i = order.length - 1; i > 0; i--) {
-
-    const j = Math.floor(Math.random() * (i + 1));
-
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-
-  // 避免打亂後剛好完成
-  if (solved() && order.length > 1) {
-    [order[0], order[1]] = [order[1], order[0]];
-  }
-
-  moveCount = 0;
-  selected = null;
-
-  render();
-}
-
-// 顯示拼圖
-function render() {
-
-  board.style.setProperty('--n', n);
-  board.innerHTML = '';
-
-  moves.textContent = moveCount;
-
-  message.textContent = solved()
-    ? '🎉 太棒了！你完成拼圖了！'
-    : '';
-
-  order.forEach((piece, pos) => {
-
-    const tile = document.createElement('div');
-
-    tile.className = 'tile';
-    tile.draggable = true;
-
-    if (selected === pos) {
-      tile.classList.add('selected');
+upload.addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+        message.textContent = '請選擇圖片檔案';
+        return;
     }
 
-    const row = Math.floor(piece / n);
-    const col = piece % n;
+    const reader = new FileReader();
 
-    tile.style.backgroundImage =
-      'url("' + imageUrl + '")';
+    reader.onload = () => {
+        const img = new Image();
 
-    tile.style.backgroundSize =
-      (n * 100) + '% ' + (n * 100) + '%';
+        img.onload = () => {
+            // 自動取照片的短邊，裁切成正方形
+            const side = Math.min(
+                img.naturalWidth,
+                img.naturalHeight
+            );
 
-    tile.style.backgroundPosition =
-      (col / (n - 1) * 100) + '% ' +
-      (row / (n - 1) * 100) + '%';
+            // 置中裁切
+            const sx = (img.naturalWidth - side) / 2;
+            const sy = (img.naturalHeight - side) / 2;
 
-    tile.setAttribute('role', 'button');
-    tile.setAttribute('tabindex', '0');
+            // 建立正方形畫布
+            const canvas = document.createElement('canvas');
+            canvas.width = 900;
+            canvas.height = 900;
 
-    tile.setAttribute(
-      'aria-label',
-      '拼圖碎片 ' + (piece + 1)
-    );
+            const ctx = canvas.getContext('2d');
 
-    // 點擊交換
-    tile.addEventListener('click', () => {
+            // 將照片自動裁切並縮放成正方形
+            ctx.drawImage(
+                img,
+                sx, sy,
+                side, side,
+                0, 0,
+                900, 900
+            );
 
-      if (selected === null) {
+            // 轉換成圖片
+            imageUrl = canvas.toDataURL('image/jpeg', 0.92);
 
-        selected = pos;
-        render();
+            // 更新查看原圖
+            previewimg.src = imageUrl;
 
-      } else if (selected === pos) {
+            // 關閉照片調整視窗
+            cropbox.style.display = 'none';
 
-        selected = null;
-        render();
+            // 重新打亂拼圖
+            shuffle();
 
-      } else {
+            message.textContent =
+                '照片已自動調整為正方形！按「遊戲開始」即可挑戰。';
+        };
 
-        swap(selected, pos);
-        selected = null;
-        render();
-      }
+        img.src = reader.result;
+    };
 
-    });
-
-    // 鍵盤操作
-    tile.addEventListener('keydown', e => {
-
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        tile.click();
-      }
-
-    });
-
-    // 拖曳開始
-    tile.addEventListener('dragstart', e => {
-
-      tile.classList.add('dragging');
-
-      e.dataTransfer.setData(
-        'text/plain',
-        String(pos)
-      );
-
-    });
-
-    // 拖曳結束
-    tile.addEventListener('dragend', () => {
-
-      tile.classList.remove('dragging');
-
-    });
-
-    // 允許放置
-    tile.addEventListener('dragover', e => {
-      e.preventDefault();
-    });
-
-    // 拖曳交換
-    tile.addEventListener('drop', e => {
-
-      e.preventDefault();
-
-      const from = Number(
-        e.dataTransfer.getData('text/plain')
-      );
-
-      if (Number.isInteger(from) && from !== pos) {
-
-        swap(from, pos);
-        selected = null;
-
-        render();
-      }
-
-    });
-
-    board.appendChild(tile);
-
-  });
-
-}
-
-// 交換位置
-function swap(a, b) {
-
-  [order[a], order[b]] = [order[b], order[a]];
-
-  moveCount++;
-}
-
-// 切換難度
-difficulty.addEventListener('change', () => {
-
-  n = Number(difficulty.value);
-
-  shuffle();
-
+    reader.readAsDataURL(file);
 });
-
-// 打亂按鈕
-document.querySelector('#shuffle')
-.addEventListener('click', shuffle);
-
-// 重新開始
-document.querySelector('#reset')
-.addEventListener('click', shuffle);
-
-// 上傳圖片
-upload.addEventListener('change', e => {
-
-  const file = e.target.files &&
-  e.target.files[0];
-
-  if (!file) return;
-
-  if (!file.type.startsWith('image/')) {
-
-    message.textContent = '請選擇圖片檔案';
-
-    return;
-  }
-
-  const reader = new FileReader();
-
-  reader.onload = () => {
-
-    imageUrl = reader.result;
-
-    previewimg.src = imageUrl;
-
-    shuffle();
-
-  };
-
-  reader.readAsDataURL(file);
-
-});
-
-// 查看原圖
-preview.addEventListener('click', () => {
-
-  previewbox.style.display =
-    previewbox.style.display === 'none'
-    ? 'block'
-    : 'none';
-
-  preview.textContent =
-    previewbox.style.display === 'none'
-    ? '👀 查看原圖'
-    : '🙈 隱藏原圖';
-
-});
-
-// 初始化
-shuffle();
-
-})();
-</script>
-
-</body>
-</html>
